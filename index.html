@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eighty steps to a chip: notes from a real RTL-to-GDS run</title>
+<style>
+:root{--paper:#f6f4ee;--ink:#1d1f1c;--mute:#5d625a;--rule:#cfcabb;--term:#141a16;--termink:#cfe9d4;--ok:#2f6b3c;--est:#9a6a12;--bad:#a03a2a;--acc:#2b4a6f}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.6 Tinos,"Times New Roman","Liberation Serif",serif}
+a{color:var(--acc)}
+code,pre,.mono{font-family:Cousine,"Liberation Mono",Consolas,monospace}
+header,main,footer{max-width:1040px;margin:0 auto;padding:0 20px}
+header{padding-top:56px}
+h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.08;margin:0 0 .3em;font-weight:700;letter-spacing:-.01em}
+.lede{max-width:40em;color:var(--mute);font-size:1.1rem;margin:0 0 28px}
+nav.top{display:flex;gap:18px;flex-wrap:wrap;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:8px 0;font-size:.95rem;font-family:Arimo,Arial,sans-serif}
+/* ruler */
+#ruler{margin:30px 0 8px;position:relative}
+#ruler{overflow-x:auto}#ruler svg{width:100%;min-width:640px;height:auto;display:block}
+.pin{cursor:pointer}
+.pin:hover text,.pin:focus text{fill:var(--acc)}
+.rnote{font-size:.85rem;color:var(--mute);font-family:Arimo,Arial,sans-serif;margin:0 0 44px}
+/* posts */
+article.post{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:0 36px;padding:44px 0;border-top:1px solid var(--rule)}
+article.post>*{grid-column:1}
+article.post>aside{grid-column:2;grid-row:2 / span 40;font-size:.82rem;line-height:1.45;color:var(--mute);font-family:Arimo,Arial,sans-serif}
+.where{font:.8rem Arimo,Arial,sans-serif;text-transform:none;color:var(--mute);margin:0 0 10px}
+.where b{color:var(--ink)}
+.tool{background:var(--term);color:var(--termink);padding:14px 16px;border-radius:3px;font:.88rem/1.5 Cousine,"Liberation Mono",monospace;overflow-x:auto;margin:0 0 18px;white-space:pre-wrap;word-break:break-word}
+.tool .dim{color:#7e9a86}
+h2{font-size:1.9rem;line-height:1.15;margin:.1em 0 .5em}
+article p{margin:.7em 0;max-width:36em}
+.tag{display:inline-block;font:.72rem Arimo,Arial,sans-serif;border:1px solid currentColor;padding:0 6px;border-radius:2px;white-space:nowrap}
+.v{color:var(--ok)}.e{color:var(--est)}.u{color:var(--bad)}
+aside .n{display:block;margin:0 0 14px;padding-left:10px;border-left:2px solid var(--rule)}
+aside .n.v{border-color:var(--ok)}aside .n.e{border-color:var(--est)}aside .n.u{border-color:var(--bad)}
+aside .n span.k{display:block;color:var(--ink)}
+.lab{margin:22px 0 6px;padding:16px;border:1px solid var(--rule);background:#fbfaf6;max-width:560px}
+.lab h3{margin:0 0 8px;font:700 .8rem Arimo,Arial,sans-serif;color:var(--mute);letter-spacing:.04em}
+button{font:.9rem Arimo,Arial,sans-serif;background:#fff;border:1px solid var(--ink);padding:5px 12px;border-radius:2px;cursor:pointer;color:var(--ink)}
+button:hover{background:var(--ink);color:#fff}
+button.sel{background:var(--ink);color:#fff}
+/* bits */
+.bits{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;margin:6px 0 4px}
+.bit{font:.8rem Cousine,monospace;text-align:center;padding:4px 0;background:#fff;border:1px solid var(--rule);cursor:pointer;user-select:none}
+.bit.on{background:var(--ink);color:#fff}
+.bit.chg{outline:2px solid var(--est)}
+.bitidx{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;font:.62rem Cousine,monospace;color:var(--mute);text-align:center}
+.readout{font:.88rem/1.55 Cousine,monospace;margin-top:10px}
+.readout div b{display:inline-block;min-width:12em;font-weight:400;color:var(--mute)}
+/* bars */
+.bar{display:flex;align-items:center;gap:8px;margin:5px 0;font:.82rem Cousine,monospace}
+.bar .l{width:5.5em;flex:none}.bar .t{flex:1;background:#e8e4d6;height:16px;position:relative}
+.bar .f{height:100%;background:var(--acc)}.bar .f.hot{background:var(--bad)}
+.bar .x{width:5.5em;flex:none;text-align:right}
+.cap{border-left:2px solid var(--ink);position:absolute;top:-3px;bottom:-3px}
+.small{font-size:.82rem;color:var(--mute);font-family:Arimo,Arial,sans-serif}
+.cells{display:flex;flex-wrap:wrap;gap:3px;margin:8px 0}
+.cells i{width:16px;height:16px;background:var(--acc);display:block}.cells i.m{background:#c9c3ae}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+table{border-collapse:collapse;font:.85rem Cousine,monospace;margin:8px 0}
+td,th{border-bottom:1px solid var(--rule);padding:3px 12px 3px 0;text-align:left;font-weight:400}
+th{color:var(--mute)}
+.q{border-top:1px solid var(--rule);padding:12px 0}
+.q .a{display:none;margin-top:6px;color:var(--ink)}
+.q.open .a{display:block}
+footer{padding:36px 20px 60px;border-top:1px solid var(--rule);color:var(--mute);font:.85rem Arimo,Arial,sans-serif}
+@media(max-width:820px){article.post{grid-template-columns:1fr}article.post>aside{grid-column:1;grid-row:auto;margin-top:18px}body{font-size:17px}.bit{font-size:.65rem}}
+</style>
+</head>
+<body>
+<header>
+<h1>Eighty steps to a chip</h1>
+<p class="lede">An open-source flow takes Verilog through about eighty automated steps to a layout file. These are notes from running it for real: a 5-stage RISC-V core and three small designs. Each lesson starts with the exact line a tool printed. Nothing here is invented, and anything not proven is marked.</p>
+<nav class="top"><a href="#ruler">The ruler</a><a href="#p-bit">Lessons</a><a href="#pace">Back in pace</a><a href="#how">How to read the marks</a></nav>
+<div id="ruler">
+<svg viewBox="0 0 1000 150" role="img" aria-label="Ruler of flow steps 1 to 80 with lessons pinned">
+<line x1="20" y1="80" x2="980" y2="80" stroke="#1d1f1c" stroke-width="1.5"/>
+<g id="ticks"></g><g id="pins"></g>
+<text x="20" y="116" font-family="Arimo,Arial,sans-serif" font-size="11" fill="#5d625a">step 1</text>
+<text x="980" y="116" font-family="Arimo,Arial,sans-serif" font-size="11" fill="#5d625a" text-anchor="end">step 80 (end of a clean run)</text>
+</svg>
+</div>
+<p class="rnote">The ruler follows the LibreLane step numbers. Pins sit where the lesson happened. The lessons about tests and setup happen before step 1, on the left edge. Click a pin to jump.</p>
+</header>
+<main>
+
+<article class="post" id="p-bit">
+<p class="where">Before step 1 · RTL simulation · <b>one bit</b></p>
+<div class="tool">tb_bubble_sort_v2: observed MEM = 50, 20, 30, 10, 40   ->   FAIL
+<span class="dim">expected 10, 20, 30, 40, 50</span></div>
+<h2>The processor was right. The test was one bit wrong.</h2>
+<p>A sorting program run on the new core came out scrambled. The test file itself listed three suspects: the hazard unit, the store-data forwarding, the branch flush. All three sounded plausible, and the first guess here was a flush bug. That guess was wrong.</p>
+<p>Two checks changed the picture. The load-use stall happened exactly ten times, once per compare, as it should. Then a read-only probe printed every branch: the compare at address 88 jumped to 92 instead of 100, so the swap stores ran even when no swap was needed. The branch word in the test was <code>0x00C6D263</code>, which encodes an offset of 4. The intended word was <code>0x00C6D663</code>, offset 12. The processor did what the instruction said.</p>
+<p>The two words differ in exactly one bit. Try it.</p>
+<div class="lab" id="bitlab">
+<h3>FLIP THE BIT · the branch at address 88 (click any bit)</h3>
+<div class="bits" id="bitsHi"></div><div class="bitidx" id="idxHi"></div>
+<div class="bits" id="bitsLo"></div><div class="bitidx" id="idxLo"></div>
+<div class="row"><button id="b4">Load the test's word (offset 4)</button><button id="b12">Load the intended word (offset 12)</button></div>
+<div class="readout" id="bitout"></div>
+</div>
+<p>The fix was proven twice on purpose: first on a corrected copy of the test, then on the original. The wrong file was kept untouched in between, as evidence.</p>
+<aside>
+<span class="n v"><span class="k">Verified</span>Words and offsets decoded and checked in Python; 10 stalls counted from the log; corrected copy PASS; after the fix 25 PASS, 4 NO VERDICT, 0 FAIL. States S01, S02, S09.</span>
+<span class="n"><span class="k">Evidence</span>E017 to E023, E066, E067</span>
+<span class="n"><span class="k">Still open</span>Four tests only print values and give no verdict; a script for them is planned.</span>
+</aside>
+</article>
+
+<article class="post" id="p-yosys">
+<p class="where">Step 05 · synthesis (Yosys) · <b>simulators forgive, synthesis does not</b></p>
+<div class="tool">ERROR: Multiple edge sensitive events found for this signal!
+<span class="dim">stopped after 1.9 s, in id_ex_register.v</span></div>
+<h2>Passing in simulation does not mean it can become gates</h2>
+<p>All 29 tests passed in the simulator. The very first synthesis run stopped at step 05 after under two seconds. One register had a reset block that also tested a second signal, <code>flush</code>. The simulator happily runs that. A flip-flop cannot be built from it, because hardware asynchronous resets do not take two reasons at once.</p>
+<p>The fix was the user's own choice: reset first, then <code>flush</code> as a normal synchronous branch, copying a register that already worked. After the edit, all 29 test logs were identical to before. The edit was small, and the proof was complete.</p>
+<div class="lab"><h3>WHICH TOOL SAYS NO?</h3>
+<pre class="mono" style="margin:0 0 8px;font-size:.85rem">always @(posedge clk or posedge reset)
+  if (reset || flush)  ...  // flush as an async reset</pre>
+<div class="row"><button data-g="icarus">The simulator rejects it</button><button data-g="yosys">The simulator runs it; synthesis rejects it</button></div>
+<div class="readout" id="g1"></div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>Error text and step from the S03 log; fix and 29/29 identical logs in S04.</span>
+<span class="n"><span class="k">Evidence</span>E037, E038, E040 to E046</span>
+<span class="n e"><span class="k">Hedged</span>"Hardware cannot take two async reasons" is the general explanation; the log only shows the tool's refusal.</span>
+</aside>
+</article>
+
+<article class="post" id="p-pdk">
+<p class="where">Whole flow · process choice · <b>a pass that was not real</b></p>
+<div class="tool">sg13g2_...    <span class="dim"># cell names in the report</span>
+sky130_fd_sc_hd__...  <span class="dim"># what was meant</span></div>
+<h2>The flow finished. It built the wrong chip.</h2>
+<p>A synthesis run completed with no error and 42,281 flip-flops. Then the cell names looked unfamiliar: they belonged to a different process kit, because the container's default was one the project did not mean to use. Nothing complained. Every number from that run was thrown out, and it stays in the record marked as a mistake, with the cell names as proof.</p>
+<p>The rerun with the right kit gave the same flip-flop count and the first usable area. A second trap sat next to it: a helper command that sets the environment ended with a non-zero code, so chaining the next command after it with <code>&amp;&amp;</code> silently never ran. The fix was a semicolon.</p>
+<div class="lab"><h3>SPOT THE PROCESS · which kit is this cell from?</h3>
+<div class="row" id="pdkq"></div><div class="readout" id="g2"></div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>Wrong kit identified from cell names; sky130A rerun gave 42,281 flip-flops in 4 min 7 s.</span>
+<span class="n"><span class="k">Evidence</span>E048 to E052, E058</span>
+<span class="n e"><span class="k">Lesson</span>A green finish is not a correct result. Check what the report actually names.</span>
+</aside>
+</article>
+
+<article class="post" id="p-wires">
+<p class="where">Step 08 · synthesis checks · <b>33 wires nobody drives</b></p>
+<div class="tool">Stage 8 (Yosys checks): 33 errors
+<span class="dim">undriven: branch_jump, branch_imm_address_jump</span></div>
+<h2>Declared, connected, never driven</h2>
+<p>Two signals fed the program counter but nothing drove them. In simulation an undriven wire reads as unknown, and here it behaved as "no jump", so every test passed. The synthesis check counted 33 bits (one wire plus a 32-bit bus) and refused to go on.</p>
+<p>The fix was to tie both to zero, which is exactly what the simulation had been doing by accident. Jumps (JAL and JALR) were declared future scope, and written down as such. Again all 29 logs came out identical.</p>
+<aside>
+<span class="n v"><span class="k">Verified</span>33 errors at step 08; tie-off edit; 29 logs identical to the baseline.</span>
+<span class="n"><span class="k">Evidence</span>E059 to E065</span>
+<span class="n e"><span class="k">Estimate</span>The "1 + 32 bits" split is my reading of the numbers; the log gives only the total of 33.</span>
+</aside>
+</article>
+
+<article class="post" id="p-flops">
+<p class="where">Synthesis report · <b>memory made of flip-flops</b></p>
+<div class="tool">flip-flops 42,281    edfxtp_1 40,970    dfrtp_1 1,300    mux4_2 18,210
+<span class="dim">cell area 2,075,091 um2 (about 2.08 mm2), before placement</span></div>
+<h2>Almost every flip-flop is storage</h2>
+<p>The core holds about 42,000 bits: instruction memory, data memory and the 32 registers. Written as plain arrays, the tools build the bits as enable flip-flops (<code>edfxtp_1</code>), with multiplexers to read them. Of the 42,281 flip-flops, 40,970 are of that kind, which almost certainly makes them the memory bits (my reading, not stated by the report). Only about 1,300 are plain reset flip-flops (<code>dfrtp_1</code>).</p>
+<div class="lab"><h3>42,281 FLIP-FLOPS · each square about 500 · blue = edfxtp_1 (memory-style), tan = the rest</h3>
+<div class="cells" id="ffc"></div>
+<div class="small">Rounded to squares; the exact counts are in the box at the top.</div></div>
+<p>Memory blocks (SRAM macros) exist in the process kit and are the next idea. It is an idea only: nothing has been tried yet.</p>
+<aside>
+<span class="n v"><span class="k">Verified</span>Counts and area from the synthesis report, sky130A, 50 ns clock.</span>
+<span class="n"><span class="k">Evidence</span>E053, E054</span>
+<span class="n e"><span class="k">Estimate</span>Storage share of area was quoted as about 60 percent; not yet read from a report, so it is not drawn here.</span>
+<span class="n u"><span class="k">Unverified</span>Whether SRAM macros fix the later congestion.</span>
+</aside>
+</article>
+
+<article class="post" id="p-timing">
+<p class="where">Step 37 · repair after clock tree · <b>read the last row</b></p>
+<div class="tool">repair_timing   WNS -28.088   ...   -19.034   ...   -2.568
+<span class="dim">199 setup endpoints at the start; 187 left at the end</span></div>
+<h2>The loudest number was not the answer</h2>
+<p>A phone photo taken mid-run showed a worst slack of -19.034 ns. It was taken for the result, and written down that way. The next morning the full log was read to its last row: <b>-2.568 ns</b>. The run starts at -28.088 ns, improves steadily over about 96 minutes, and ends short of zero. The difference between "about 19 ns too slow" and "about 2.6 ns too slow" is the difference between a rewrite and a nudge.</p>
+<div class="lab"><h3>WORST SETUP SLACK AT A 50 NS CLOCK (ns)</h3>
+<div class="bar"><span class="l">start</span><span class="t"><span class="f hot" style="display:block;width:100%"></span></span><span class="x">-28.088</span></div>
+<div class="bar"><span class="l">iter 130</span><span class="t"><span class="f hot" style="display:block;width:67.8%"></span></span><span class="x">-19.034</span></div>
+<div class="bar"><span class="l">final</span><span class="t"><span class="f hot" style="display:block;width:9.1%"></span></span><span class="x">-2.568</span></div>
+<div class="small">The middle row is a mid-run row, shown only to show the mistake. Bar length is proportional to the size of the miss.</div></div>
+<p>If the miss stays near -2.6 ns, a period around 52.6 ns, roughly 19 MHz, would be needed. That is arithmetic, not a measured result.</p>
+<aside>
+<span class="n v"><span class="k">Verified</span>Start, mid-run and final rows from the logs; 187 endpoints and TNS -412.1 ns at the end.</span>
+<span class="n"><span class="k">Evidence</span>E072, E073, E080, E081</span>
+<span class="n e"><span class="k">Estimate</span>52.6 ns and 19 MHz.</span>
+<span class="n u"><span class="k">Unverified</span>Which path is the worst; hold results after the 1,023 inserted buffers; the multiplier is only a suspect.</span>
+</aside>
+</article>
+
+<article class="post" id="p-grt">
+<p class="where">Step 39 · global routing · <b>a traffic jam, after four hours</b></p>
+<div class="tool">[ERROR GRT-0116] Global routing finished with congestion.
+<span class="dim">stopped at stage 39 of 80, after 4:11:19</span></div>
+<h2>More wire wanted than the metal could hold</h2>
+<p>The flow cleared synthesis, placement and clock tree, then the router gave up. Total demand was about 1.64 times the available routing space, overall and not in a few hot spots. The second metal layer was the worst. A four-hour run that ends at step 39 of 80 is also part of why the user wants the next idea, SRAM macros, tried soon: each rerun costs most of an afternoon.</p>
+<div class="lab"><h3>ROUTING DEMAND PER LAYER · 100 % = full</h3>
+<div id="grtbars"></div>
+<div class="small">The line marks 100 %. Bars beyond it are the overflow.</div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>Per-layer percentages, totals and stop point, from the router's summary.</span>
+<span class="n"><span class="k">Evidence</span>E074, E082, E083</span>
+<span class="n u"><span class="k">Unverified</span>The cause. Memories built from flip-flops, and a clock net with 42,282 loads, are plausible reasons. Neither is proven.</span>
+</aside>
+</article>
+
+<article class="post" id="p-small">
+<p class="where">Steps 1 to 80 · three small chips · <b>one change per run</b></p>
+<div class="tool">80/80 stages   error.log empty   DRC clean   LVS clean   antenna clean
+<span class="dim">counter8, 1:49</span></div>
+<h2>Small chips complete, and teach the loop</h2>
+<p>An 8-bit counter finished all 80 steps in 1 minute 49 seconds: 205 cells, 8 flip-flops, die 46.8 by 57.5 micrometres. An 8-bit accumulator hit 11 slew violations and cleared them by loosening one repair margin. An 8-bit ALU took five runs. The rule was one change per run, so each effect is known.</p>
+<div class="lab"><h3>ALU8 · FIVE RUNS · click a run</h3>
+<div class="row" id="alurun"></div><div class="readout" id="aluout"></div></div>
+<table><tr><th>design</th><th>die area</th><th>instances</th></tr>
+<tr><td>counter8</td><td>2,688 um2</td><td>205</td></tr>
+<tr><td>accumulator8</td><td>4,045 um2</td><td>377</td></tr>
+<tr><td>alu8</td><td>10,115 um2</td><td>1,225</td></tr>
+<tr><td>RISC-V core (stopped)</td><td>4.14 mm2 core</td><td>226,862</td></tr></table>
+<p class="small">The last row is the core area of a run that did not finish, not a die. The rows are different measurements, so they are only roughly comparable.</p>
+<aside>
+<span class="n v"><span class="k">Verified</span>Run results and areas from each design's reports.</span>
+<span class="n"><span class="k">Evidence</span>Design documents for the three designs.</span>
+<span class="n u"><span class="k">Unverified</span>The weak-cell exclusion in runs 3 and 4 worked, but the explanation (smallest-size cells) is a hypothesis.</span>
+</aside>
+</article>
+
+<article class="post" id="p-method">
+<p class="where">Every step · <b>how not to lose a project</b></p>
+<div class="tool">git tag S09     <span class="dim"># tags never move</span></div>
+<h2>Once, most of a project was lost to continuous editing</h2>
+<p>That is why this one is built the other way. The original is never touched; the work happens on a copy. One change at a time. Every working state is saved with a tag and a folder of notes. Known-wrong files are kept as evidence, not deleted. Every edit to the design is followed by the same 29 tests.</p>
+<p>The results speak for it: eleven saved states, two edits to the design in total, each proven by identical logs, and a clear record of the two times the answer turned out different from the first reading.</p>
+<aside>
+<span class="n v"><span class="k">Verified</span>States S00 to S10 exist as tags; two design-source edits (S04, S08).</span>
+<span class="n"><span class="k">Evidence</span>S00 notes, S04, S08, S09</span>
+</aside>
+</article>
+
+<section id="pace" style="border-top:1px solid var(--rule);padding:44px 0">
+<h2>Back in pace</h2>
+<p style="max-width:36em">Two minutes to get the whole run back in your head: the design is written and simulated, then goes through synthesis (steps around 05 to 10), floorplanning and placement, clock tree and repair (around 37), routing (around 39), and finally checks and the layout file at step 80. Then try these. Tap to see the answer.</p>
+<div class="row"><button id="rnd">Take me to a random lesson</button></div>
+<div id="qs"></div>
+</section>
+
+<section id="how" style="border-top:1px solid var(--rule);padding:30px 0">
+<h2>How to read the marks</h2>
+<p><span class="tag v">verified</span> read from a log, report or checked by decoding. <span class="tag e">estimate</span> arithmetic or rounding from verified numbers. <span class="tag u">unverified</span> a suspicion with no proof yet. Evidence IDs point to the screenshots and logs kept in the project record.</p>
+</section>
+</main>
+<footer>Tools: IIC-OSIC-TOOLS 2026.11, LibreLane, Yosys, OpenROAD, Icarus Verilog; process kit sky130A. Work in progress; lessons are added as the run moves on.</footer>
+
+<script>
+(function(){
+var NS="http://www.w3.org/2000/svg";
+function el(t,a,p){var e=document.createElementNS(NS,t);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e}
+/* ruler */
+var X=function(s){return 20+(s-1)/79*960};
+var tk=document.getElementById('ticks');
+for(var s=1;s<=80;s++){var big=(s%10===0||s===1);el('line',{x1:X(s),x2:X(s),y1:80,y2:big?92:86,stroke:'#1d1f1c','stroke-width':big?1.2:.6},tk);
+ if(s%10===0){var t=el('text',{x:X(s),y:106,'font-size':10,'text-anchor':'middle',fill:'#5d625a','font-family':'Arimo,Arial,sans-serif'},tk);t.textContent=s}}
+var pins=[[0,'p-bit','tests',-1],[5,'p-yosys','05',-1],[0,'p-pdk','',0],[8,'p-wires','08',-1],[37,'p-timing','37',-1],[39,'p-grt','39',1]];
+var P=document.getElementById('pins');
+function pin(x,id,label,y0,h){var g=el('g',{'class':'pin',tabindex:0,role:'link'},P);
+ el('line',{x1:x,x2:x,y1:80,y2:y0,stroke:'#2b4a6f','stroke-width':1.2},g);
+ el('circle',{cx:x,cy:80,r:4,fill:'#2b4a6f'},g);
+ var t=el('text',{x:x,y:y0-5,'font-size':12,'text-anchor':'middle',fill:'#1d1f1c','font-family':'Arimo,Arial,sans-serif'},g);t.textContent=label;
+ var go=function(){document.getElementById(id).scrollIntoView({behavior:'smooth'})};
+ g.addEventListener('click',go);g.addEventListener('keydown',function(e){if(e.key==='Enter')go()})}
+pin(X(1)-0,'p-bit','tests',40);
+pin(X(5),'p-yosys','Yosys 05',24);
+pin(X(8)+14,'p-wires','checks 08',46);
+pin(X(37),'p-timing','repair 37',30);
+pin(X(39)+16,'p-grt','routing 39',50);
+pin(X(80),'p-small','80/80',34);
+var rb=el('rect',{x:X(39),y:76,width:X(80)-X(39),height:8,fill:'url(#h)',opacity:.0},P);
+/* bit lab */
+var W=0x00C6D263,cur=W,orig=W;
+function hex(n){return '0x'+('00000000'+(n>>>0).toString(16).toUpperCase()).slice(-8)}
+function build(){var hi=document.getElementById('bitsHi'),lo=document.getElementById('bitsLo'),ih=document.getElementById('idxHi'),il=document.getElementById('idxLo');
+ hi.innerHTML=lo.innerHTML=ih.innerHTML=il.innerHTML='';
+ for(var b=31;b>=0;b--){var c=document.createElement('div');c.className='bit';c.dataset.b=b;c.onclick=function(){cur=(cur^(1<<this.dataset.b))>>>0;draw()};(b>=16?hi:lo).appendChild(c);
+  var i=document.createElement('div');i.textContent=b;(b>=16?ih:il).appendChild(i)}}
+function draw(){var cs=document.querySelectorAll('#bitlab .bit');cs.forEach(function(c){var b=+c.dataset.b,on=(cur>>>b)&1;c.textContent=on;c.className='bit'+(on?' on':'')+(((cur^W)>>>b)&1?' chg':'')});
+ var op=cur&127,f3=(cur>>12)&7,rs1=(cur>>15)&31,rs2=(cur>>20)&31;
+ var imm=(((cur>>>31)&1)<<12)|(((cur>>7)&1)<<11)|(((cur>>25)&63)<<5)|(((cur>>8)&15)<<1);if(imm&4096)imm-=8192;
+ var o=document.getElementById('bitout');
+ if(op!==0x63){o.innerHTML='<div><b>word</b>'+hex(cur)+'</div><div>No longer a branch instruction (opcode '+op.toString(2)+'). Flip the bit back.</div>';return}
+ var names=['beq','bne','?','?','blt','bge','bltu','bgeu'];
+ var tgt=88+imm,res;
+ if(cur>>>0===0x00C6D263)res='the test as written: FAIL, memory 50,20,30,10,40';
+ else if(cur>>>0===0x00C6D663)res='the intended word: PASS, memory 10,20,30,40,50';
+ else res='not one of the two words that were run; nothing is claimed about it';
+ o.innerHTML='<div><b>word</b>'+hex(cur)+'</div><div><b>instruction</b>'+names[f3]+' x'+rs1+', x'+rs2+'</div><div><b>offset</b>'+imm+'</div><div><b>jumps to address</b>'+tgt+'</div><div><b>result</b>'+res+'</div>'}
+build();draw();
+document.getElementById('b4').onclick=function(){cur=0x00C6D263;draw()};
+document.getElementById('b12').onclick=function(){cur=0x00C6D663;draw()};
+/* guess 1 */
+document.querySelectorAll('[data-g]').forEach(function(b){b.onclick=function(){var ok=b.dataset.g==='yosys';
+ document.getElementById('g1').innerHTML=ok?'Right. The simulator ran all 29 tests. The synthesis step 05 stopped with "Multiple edge sensitive events".':'Not this one. Icarus accepted the file and passed every test; only Yosys refused it.'}});
+/* pdk quiz */
+var pq=[['sky130_fd_sc_hd__dfrtp_1','sky130'],['sg13g2_dfrbp_1','ihp'],['sky130_fd_sc_hd__mux4_2','sky130']];var pc=document.getElementById('pdkq');
+pq.forEach(function(q){var b=document.createElement('button');b.textContent=q[0];b.onclick=function(){document.getElementById('g2').innerHTML=q[1]==='ihp'?'<b>'+q[0]+'</b> uses the prefix sg13g2, the other process kit (ihp-sg13g2). Seeing it in a sky130 run means the wrong kit was loaded.':'<b>'+q[0]+'</b> uses the prefix sky130_fd_sc_hd, the intended kit (sky130A).'};pc.appendChild(b)});
+/* flop cells */
+var f=document.getElementById('ffc'),n=Math.round(42281/500),m=Math.round(40970/500);
+for(var i=0;i<n;i++){var c=document.createElement('i');if(i>=m)c.className='m';f.appendChild(c)}
+/* grt */
+var L=[['met1',152.88],['met2',244.57],['met3',104.96],['met4',116.42],['met5',98.73],['total',163.95]],gb=document.getElementById('grtbars');
+L.forEach(function(r){var d=document.createElement('div');d.className='bar';d.innerHTML='<span class="l">'+r[0]+'</span><span class="t"><span class="f'+(r[1]>100?' hot':'')+'" style="display:block;width:'+(r[1]/250*100)+'%"></span><span class="cap" style="left:'+(100/250*100)+'%"></span></span><span class="x">'+r[1].toFixed(2)+'%</span>';gb.appendChild(d)});
+/* alu runs */
+var R=[['run 1','defaults','97 max-slew violations',''],['run 2','slew repair margin raised to 40 (two settings)','4 violations',''],['run 3','excluded one weak cell (a2111oi_0)','2 violations',''],['run 4','excluded a second weak cell (o311ai_0)','0 slew, 1 fanout violation (reset buffer, 11 loads, limit 10)',''],['run 5','max fanout set to 8','0 slew, 0 fanout, 0 other. Final: 80/80 in 4:02, setup slack 8.147 ns, hold 0.119 ns','']];
+var ar=document.getElementById('alurun');
+R.forEach(function(r,i){var b=document.createElement('button');b.textContent=r[0];b.onclick=function(){ar.querySelectorAll('button').forEach(function(x){x.className=''});b.className='sel';document.getElementById('aluout').innerHTML='<div><b>one change</b>'+r[1]+'</div><div><b>result</b>'+r[2]+'</div>'};ar.appendChild(b)});
+ar.firstChild.click();
+/* questions */
+var Q=[['Which step stopped the flow when a register tested two reasons in its async reset?','Step 05, synthesis (Yosys): "Multiple edge sensitive events". The simulator had accepted it.','p-yosys'],
+['The branch word differed by how many bits, and what did that bit change?','One bit (bit 10). The branch offset went from 4 to 12, so the jump went to address 100 rather than 92.','p-bit'],
+['A synthesis run finishes with no error. What did the S05 run get wrong?','The process kit: the container default was a different one. The cell names (sg13g2_...) showed it.','p-pdk'],
+['Why did step 08 stop the flow when all the tests passed?','Two signals were never driven. Simulation read them as "no jump"; the check counted 33 undriven bits.','p-wires'],
+['Which row of the repair table is the result?','The last one: -2.568 ns. The -19.034 ns row was taken mid-run.','p-timing'],
+['What stopped the run at step 39, and what is NOT yet known about it?','Congestion (about 164 % of capacity). The cause is not proven.','p-grt'],
+['Why are most of the 42,281 flip-flops there?','Memory arrays built as enable flip-flops: 40,970 edfxtp_1.','p-flops']];
+var qs=document.getElementById('qs');
+Q.forEach(function(q){var d=document.createElement('div');d.className='q';d.innerHTML='<div>'+q[0]+'</div><button style="margin-top:6px">Show answer</button><div class="a">'+q[1]+' <a href="#'+q[2]+'">Read the lesson</a></div>';d.querySelector('button').onclick=function(){d.classList.toggle('open')};qs.appendChild(d)});
+document.getElementById('rnd').onclick=function(){var ids=['p-bit','p-yosys','p-pdk','p-wires','p-flops','p-timing','p-grt','p-small','p-method'];document.getElementById(ids[Math.floor(Math.random()*ids.length)]).scrollIntoView({behavior:'smooth'})};
+})();
+</script>
+</body>
+</html>

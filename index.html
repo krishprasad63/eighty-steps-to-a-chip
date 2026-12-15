@@ -79,7 +79,7 @@ footer{padding:36px 20px 60px;border-top:1px solid var(--rule);color:var(--mute)
 <body>
 <header>
 <h1>Eighty steps to a chip</h1>
-<p class="lede">An open-source flow takes Verilog through about eighty automated steps to a layout file. These are notes from running it for real: a 5-stage RISC-V core and three small designs. Each lesson starts with the exact line a tool printed. Nothing here is invented, and anything not proven is marked. It is still unfinished: the run is still going, and the story has not reached its ending.</p>
+<p class="lede">An open-source flow takes Verilog through about eighty automated steps to a layout file. These are notes from running it for real: a 5-stage RISC-V core and three small designs. Each lesson starts with the exact line a tool printed. Nothing here is invented, and anything not proven is marked. It is still unfinished: a layout file now exists, but one of its checks still fails, and the story has not reached its ending.</p>
 <nav class="top"><a href="#ruler">The ruler</a><a href="#p-bit">Lessons</a><a href="#c-macro">The memory macros</a><a href="#pace">Back in pace</a><a href="#how">How to read the marks</a></nav>
 <div id="ruler">
 <svg viewBox="0 0 1000 150" role="img" aria-label="Ruler of flow steps 1 to 80 with lessons pinned">
@@ -382,7 +382,76 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 <span class="n v"><span class="k">Verified</span>1,275 flip-flops; 97,288 um2 logic; macro total 759,790 um2; 24,983 instances; all three macros connected to VPWR/VGND; placement made 0 moves. S22 ran at the typical corner only.</span>
 <span class="n"><span class="k">Evidence</span>E200 to E217 (states S18 to S22)</span>
 <span class="n e"><span class="k">Estimate</span>About 0.86 mm2 total, adding two measurements.</span>
-<span class="n u"><span class="k">Unverified</span>Everything after placement for this version: clock tree, routing, congestion and timing. An earlier version of the core failed at routing; this one has not been tested there yet. The next run is going now and its result is not known.</span>
+<span class="n u"><span class="k">Unverified</span>Everything after placement was still open at this point. The next lessons cover what the clock tree, routing and the layout file showed.</span>
+</aside>
+</article>
+
+
+<article class="post" id="p-route">
+<p class="where">Clock tree and routing · state S24 · <b>the same wall, a different answer</b></p>
+<div class="tool">route DRC violations per pass: 4493, 2171, 1773, 1255 ... 0
+<span class="dim">Flow complete in 1 h 28 min 52 s, with the three macros</span></div>
+<h2>The step that stopped the first run went through</h2>
+<p>The first full run stopped at global routing, after four hours, with demand at 164 percent of the space. The macro version ran clock tree, global routing and detailed routing with default settings, and finished in about an hour and a half. The congestion setting was left off, as before. The router found no violations at the end, and every pass before it found fewer.</p>
+<div class="lab"><h3>THE TWO RUNS, SIDE BY SIDE · different designs, same flow</h3>
+<table><tr><th></th><th>memories as flip-flops</th><th>three macros</th></tr>
+<tr><td>instances</td><td>226,862</td><td>26,099</td></tr>
+<tr><td>global-route wire, um</td><td>37,640,093</td><td>1,344,347</td></tr>
+<tr><td>result</td><td>stopped at stage 39, 4:11</td><td>finished, 0 route DRC, 1:29</td></tr></table>
+<div class="small">Memories as flip-flops stopped at the router; moving them into macros is the big change between the two. Several things changed together (a fixed die and hand placement too), so the table does not isolate the cause.</div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>Both runs' numbers from the logs; 0 route DRC violations at the end; wire 1,102,675 um and 132,010 vias after detailed routing.</span>
+<span class="n"><span class="k">Evidence</span>E074, E220 to E223 (states S10, S24)</span>
+<span class="n u"><span class="k">Unverified</span>That the macros alone are the reason. Only the typical corner was run; eight other corners were not available, and no signoff checks had run yet at this point.</span>
+</aside>
+</article>
+
+<article class="post" id="p-est">
+<p class="where">After the wires are real · state S26 · <b>an estimate, then a measurement</b></p>
+<div class="tool">setup worst slack  +18.146 ns   <span class="dim">(S24, before the final wires)</span>
+                   +13.607 ns   <span class="dim">(S26, after extraction)</span></div>
+<h2>The estimate was 4.5 ns too kind</h2>
+<p>Timing in the routing run was measured before the final wires were extracted. A later step extracts the real wire resistance and capacitance and measures again. It was not repeated from scratch. The saved state of the routing run was loaded and only the later twelve steps ran: 31 seconds instead of another hour and a half.</p>
+<p>The result stayed on the safe side, at the typical corner only: setup +13.607 ns, hold +0.138 ns, no violations. The earlier +18.146 ns now counts as an estimate. The user predicted that the resume would work, and it did.</p>
+<div class="lab"><h3>SETUP SLACK, ns · typical corner</h3>
+<div class="bar"><span class="l">estimate</span><span class="t"><span class="f" style="display:block;width:100%"></span></span><span class="x">+18.146</span></div>
+<div class="bar"><span class="l">measured</span><span class="t"><span class="f" style="display:block;width:75%"></span></span><span class="x">+13.607</span></div>
+<div class="small">The slowest corner was not run (the macro's timing file exists only for the typical corner). The earlier version's worst corner was far worse than its typical one, so this number is not a signoff result.</div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>Both slack values; 12 resumed steps in 31 s; 0 setup and 0 hold violations at the typical corner.</span>
+<span class="n"><span class="k">Evidence</span>E222, E227, E228 (S24, S26)</span>
+<span class="n e"><span class="k">Rough</span>The supply voltage drop (worst 0.38 mV) was computed without a supply location file, so it is a rough figure.</span>
+<span class="n"><span class="k">I thought / The log said</span><span class="guessbox"><b>Thought</b>the resume will work.<b>Log said</b>yes, 12 steps, 31 s.</span></span>
+</aside>
+</article>
+
+<article class="post" id="p-gds">
+<p class="where">Layout file and checks · state S27 · <b>a GDS exists, and one checker disagrees</b></p>
+<div class="tool">Magic DRC: 13,628,038 errors     KLayout DRC: 0     LVS: Circuits match uniquely
+<span class="dim">One or more deferred errors</span></div>
+<h2>Three checkers, two answers</h2>
+<p>The flow wrote the layout file: a 57 MB GDS. The layout-versus-schematic check said the circuits match uniquely. One design-rule checker (KLayout) found nothing, as did the XOR and overlap checks. The other (Magic) reported 13.6 million errors. Where? A position count put every one of them inside the three macro areas, none outside. The first rule named was a contact width rule.</p>
+<p>The flow does not stop when a checker fails: it saves the error for the end of the run. That is why the stream-out step did not stop the flow, which went against one guess. The cause of the errors is not known. The error log has messages about layers of the macro's memory cells that Magic does not recognise, which is a hint, not a proof.</p>
+<div class="lab"><h3>WHERE THE 13.6 MILLION ERRORS ARE · the same placement, errors outlined</h3>
+<div class="diagram"><svg viewBox="0 0 1520 1020" role="img" aria-label="Die with the three macro areas outlined as the place of all Magic DRC errors">
+<rect x="0" y="0" width="1520" height="1020" fill="#fbfaf6" stroke="#1d1f1c" stroke-width="6"/>
+<rect x="50" y="50" width="683.1" height="416.54" fill="#e8c9c1" stroke="#a03a2a" stroke-width="8"/>
+<rect x="783.1" y="50" width="683.1" height="416.54" fill="#e8c9c1" stroke="#a03a2a" stroke-width="8"/>
+<rect x="50" y="566.54" width="479.78" height="397.5" fill="#e8c9c1" stroke="#a03a2a" stroke-width="8"/>
+<text x="1000" y="780" text-anchor="middle" font-size="44" font-family="Arimo,Arial">no Magic errors here</text>
+<text x="391" y="270" text-anchor="middle" font-size="44" font-family="Arimo,Arial">all errors inside</text>
+<text x="1124" y="270" text-anchor="middle" font-size="44" font-family="Arimo,Arial">all errors inside</text>
+<text x="290" y="775" text-anchor="middle" font-size="44" font-family="Arimo,Arial">all errors inside</text>
+</svg></div>
+<div class="small">The three outlines are the macro areas from the placement drawing. This shows where the errors are, not why. LVS compared the macros as black boxes, which is my reading of the setting, so it says nothing about their insides.</div></div>
+<p>Two smaller things surfaced. At the typical corner there are 3,209 max-slew and 207 max-capacitance violations, and the log line says no capacitance violations, so the two disagree and that is not explained. And the virtual machine's memory was almost full during the check (4.5 to 4.9 of 5.9 GB): the browser inside it froze while the run carried on.</p>
+<div class="lab"><h3>GUESS FIRST · what stopped the flow at the stream-out step?</h3>
+<div class="q"><div>Does the flow stop when a checker finds errors?</div><button class="ans">Show what happened</button><div class="a">No. The errors were saved as deferred and the flow ran on to the end, where it reported them. LVS passing was guessed and was right.</div></div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>GDS written (57 MB); LVS match; KLayout DRC 0, XOR 0, overlaps 0; Magic DRC 13,628,038 errors, none outside the macro areas; first rule seen: N-tap contact width.</span>
+<span class="n"><span class="k">Evidence</span>S27 notes and logs (state S27)</span>
+<span class="n u"><span class="k">Unverified</span>The cause of the Magic errors (the unknown-layer messages are only a hint); whether the macros are really clean inside; why the capacitance message and metric disagree.</span>
+<span class="n"><span class="k">I thought / The log said</span><span class="guessbox"><b>Thought</b>LVS will pass: right. The flow will stop at the stream-out: wrong.<b>Log said</b>the errors are deferred; the flow continues.</span></span>
 </aside>
 </article>
 
@@ -415,9 +484,9 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 <div class="tool">git tag S09     <span class="dim"># tags never move</span></div>
 <h2>Once, most of a project was lost to continuous editing</h2>
 <p>That is why this one is built the other way. The original is never touched; the work happens on a copy. One change at a time. Every working state is saved with a tag and a folder of notes. Known-wrong files are kept as evidence, not deleted. Every edit to the design is followed by the same 29 tests.</p>
-<p>The state list has grown past twenty. The same method let one wrong reading of a timing number be found and corrected without losing anything.</p>
+<p>The state list has grown to nearly thirty. The same method let one wrong reading of a timing number be found and corrected without losing anything.</p>
 <aside>
-<span class="n v"><span class="k">Verified</span>Tags S00 to S22 exist; two design-source edits so far to the original design (S04, S08); later memory work is on copies.</span>
+<span class="n v"><span class="k">Verified</span>Tags S00 to S27 exist; two design-source edits so far to the original design (S04, S08); later memory work is on copies.</span>
 <span class="n"><span class="k">Evidence</span>S00 notes, S04, S08, S09, repo check E146</span>
 <span class="n u"><span class="k">Small caveat</span>Early tags are annotated; later ones are lightweight, and S19 to S21 have no tags of their own.</span>
 </aside>
@@ -510,10 +579,12 @@ var Q=[['Which step stopped the flow when a register tested two reasons in its a
 ['Two timing reports of one run disagree by 25 ns. What is the first thing to check?','Which corner each one covers. -2.568 ns was the worst of nine corners; +22.12 ns was the typical one only.','p-timing'],
 ['What stopped the run at step 39, and what is NOT yet known about it?','Congestion (about 164 % of capacity). Why exactly is not proven, though flip-flop memories are the likely reason.','p-grt'],
 ['How much of the flip-flops were memory, and where was that number from?','40,960 of 42,281, by arithmetic on 8,192 + 32,768 bits. The report says 40,970 enable flip-flops.','p-flops'],
+['A routing step takes 1.5 hours. How was timing re-measured in 31 seconds?','The saved state of the routing run was loaded and only the 12 later steps ran: --from and --with-initial-state.','p-est'],
+['Three checkers ran on the same layout. How did they answer?','LVS matched and KLayout found nothing. Magic reported 13.6 million errors, all inside the macro areas; the cause is unproven.','p-gds'],
 ['After moving memory into macros, what had shrunk and what had not?','Logic fell from 2.08 mm2 to 0.097 mm2. The three macros still take 759,790 um2, more than all the logic.','p-payoff']];
 var qs=document.getElementById('qs');
 Q.forEach(function(q){var d=document.createElement('div');d.className='q';d.innerHTML='<div>'+q[0]+'</div><button style="margin-top:6px">Show answer</button><div class="a">'+q[1]+' <a href="#'+q[2]+'">Read the lesson</a></div>';d.querySelector('button').onclick=function(){d.classList.toggle('open')};qs.appendChild(d)});
-document.getElementById('rnd').onclick=function(){var ids=['p-bit','p-verdict','p-yosys','p-pdk','p-wires','p-flops','p-fsm','p-timing','p-grt','p-hours','p-guess','p-read','p-nocomp','p-swap','p-payoff','p-small','p-method'];document.getElementById(ids[Math.floor(Math.random()*ids.length)]).scrollIntoView({behavior:'smooth'})};
+document.getElementById('rnd').onclick=function(){var ids=['p-bit','p-verdict','p-yosys','p-pdk','p-wires','p-flops','p-fsm','p-timing','p-grt','p-hours','p-guess','p-read','p-nocomp','p-swap','p-payoff','p-route','p-est','p-gds','p-small','p-method'];document.getElementById(ids[Math.floor(Math.random()*ids.length)]).scrollIntoView({behavior:'smooth'})};
 })();
 </script>
 </body>

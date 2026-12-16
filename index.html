@@ -79,7 +79,7 @@ footer{padding:36px 20px 60px;border-top:1px solid var(--rule);color:var(--mute)
 <body>
 <header>
 <h1>Eighty steps to a chip</h1>
-<p class="lede">An open-source flow takes Verilog through about eighty automated steps to a layout file. These are notes from running it for real: a 5-stage RISC-V core and three small designs. Each lesson starts with the exact line a tool printed. Nothing here is invented, and anything not proven is marked. It is still unfinished: a layout file now exists, but one of its checks still fails, and the story has not reached its ending.</p>
+<p class="lede">An open-source flow takes Verilog through about eighty automated steps to a layout file. These are notes from running it for real: a 5-stage RISC-V core and three small designs. Each lesson starts with the exact line a tool printed. Nothing here is invented, and anything not proven is marked. It is still unfinished: a layout file exists, but checks and timing have only been run at one corner, and some electrical limits are still violated. Failures are kept in the story.</p>
 <nav class="top"><a href="#ruler">The ruler</a><a href="#p-bit">Lessons</a><a href="#c-macro">The memory macros</a><a href="#pace">Back in pace</a><a href="#how">How to read the marks</a></nav>
 <div id="ruler">
 <svg viewBox="0 0 1000 150" role="img" aria-label="Ruler of flow steps 1 to 80 with lessons pinned">
@@ -455,6 +455,69 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 </aside>
 </article>
 
+
+<article class="post" id="p-blackbox">
+<p class="where">Design-rule check again · state S28 · <b>zero, and what zero does not say</b></p>
+<div class="tool">Magic DRC: No errors found     COUNT 0
+<span class="dim">3 min 3 s, with the memory macros loaded as blackboxes</span></div>
+<h2>Thirteen million became none</h2>
+<p>Only the Magic design-rule step was run again, from the saved state of the previous run, and in three minutes. This time Magic was told to load the macros' simplified views first, so it did not read their insides from the layout file. The count dropped from 13,628,038 to 0.</p>
+<p>That zero is easy to misread. The macros are now <em>not checked</em> at all; they are assumed to have been checked by whoever made them. So the honest sentence is "the logic around the macros has no Magic errors", never "the chip is DRC clean". Whether the 13.6 million were real problems or a mismatch between Magic's rules and the memory's special cells is still open. The log also holds many "Error while reading cell" lines that were not read in full.</p>
+<div class="lab"><h3>WHAT WAS CHECKED · pick a run</h3>
+<div class="row"><button class="sel" data-m="full">Full layout (S27)</button><button data-m="bb">Macros as blackboxes (S28)</button></div>
+<div class="readout" id="mout"></div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>0 errors in S28; 13,628,038 in S27; the macro views were loaded before the layout.</span>
+<span class="n"><span class="k">Evidence</span>S28 notes and logs (state S28)</span>
+<span class="n u"><span class="k">Unverified</span>That the macros are clean inside (assumed, not checked); whether the 13.6 million were real.</span>
+<span class="n"><span class="k">I thought / The log said</span><span class="guessbox"><b>Thought</b>"some or many" errors.<b>Log said</b>zero.</span></span>
+</aside>
+</article>
+
+<article class="post" id="p-slew">
+<p class="where">Violation reading · state S29 · <b>the guess I had was wrong</b></p>
+<div class="tool">3,501 violated lines = 3,209 slew + 85 fanout + 207 capacitance
+<span class="dim">worst slew 4.38 ns against a limit of 0.75 ns</span></div>
+<h2>The long way round</h2>
+<p>After routing, thousands of signals changed too slowly. The first idea was that the memory macros' pins were to blame. They were not: 88 of the 3,501 lines, about 2.5 percent, mention a macro pin. Nearly all are ordinary cell pins in the logic.</p>
+<p>The worst one is a net with just two pins, about 229 micrometres apart as the crow flies, that the router drew 1,116 micrometres long, around five times the direct distance. A longer wire carries more capacitance (0.224 pF against a limit of 0.074 pF), which slows the signal. Of 13,919 routed nets, 635 were longer than 500 micrometres and 146 longer than 1,000.</p>
+<div class="lab"><h3>ONE NET, TWO LENGTHS · micrometres</h3>
+<div class="bar"><span class="l">straight</span><span class="t"><span class="f" style="display:block;width:20.5%"></span></span><span class="x">229</span></div>
+<div class="bar"><span class="l">routed</span><span class="t"><span class="f hot" style="display:block;width:100%"></span></span><span class="x">1,116</span></div>
+<div class="small">The straight length is the distance between the two cells (about 229 um). The routed length is the wire the router actually drew.</div></div>
+<div class="lab"><h3>WHO OWNS THE VIOLATIONS · lines by name</h3>
+<div class="bar"><span class="l">cell pins</span><span class="t"><span class="f" style="display:block;width:100%"></span></span><span class="x">2,961</span></div>
+<div class="bar"><span class="l">antenna</span><span class="t"><span class="f" style="display:block;width:7.6%"></span></span><span class="x">225</span></div>
+<div class="bar"><span class="l">load_slew</span><span class="t"><span class="f" style="display:block;width:4.7%"></span></span><span class="x">139</span></div>
+<div class="bar"><span class="l">macro pins</span><span class="t"><span class="f hot" style="display:block;width:3%"></span></span><span class="x">88</span></div>
+<div class="bar"><span class="l">wires</span><span class="t"><span class="f" style="display:block;width:2.8%"></span></span><span class="x">84</span></div>
+<div class="small">Grouped by the names in the report, as counted in the reading; the groups may overlap a little.</div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>The counts, the macro share, the worst net and its lengths, from the report and the routed design (no flow run).</span>
+<span class="n"><span class="k">Evidence</span>S29 notes (state S29)</span>
+<span class="n u"><span class="k">Unverified</span>That detours explain most of the violations: the long-wire pattern fits, but it is a reading, not a test. Typical corner only.</span>
+<span class="n"><span class="k">I thought / The log said</span><span class="guessbox"><b>Thought</b>the macro pins; one huge net; an overloaded driver.<b>Log said</b>2.5 percent macro pins; mostly ordinary cells with long routes.</span></span>
+</aside>
+</article>
+
+<article class="post" id="p-repair">
+<p class="where">Routing again · state S30 · <b>a switch that did almost nothing</b></p>
+<div class="tool">slew violations (estimate before final routing): 192 -> 183
+<span class="dim">run stopped by its 2 h timeout, in detailed routing</span></div>
+<h2>A negative result, kept</h2>
+<p>The routing flow has a repair step that runs right after global routing and is off by default. It had been off. The idea: turn it on, rerun from global routing, and see whether the violations go away. One change, and the earlier run left untouched.</p>
+<p>It barely moved the numbers. Before final routing the estimated slew violations went from 192 to 183, fanout from 60 to 57, and capacitance from 14 to 16. The big jump to 3,209 slew violations only appeared after the final routing and the extraction of real wire parasitics. So the cheap repair was not the answer. The run itself did not finish: the two-hour limit cut it off during detailed routing, with one short left at the 29th iteration, where the first run needed about 15. There are no final counts for it.</p>
+<div class="lab"><h3>SLEW VIOLATIONS AT FIVE POINTS · log scale</h3>
+<div id="slewbars"></div>
+<div class="small">Mid-flow values are estimates from a quicker analysis, and the final one uses extracted wires, so the points compare only roughly.</div></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>192 to 183 (slew), 60 to 57 (fanout), 14 to 16 (cap); the step order with the repair on; the timeout and where it hit.</span>
+<span class="n"><span class="k">Evidence</span>S29 and S30 notes (states S29, S30)</span>
+<span class="n u"><span class="k">Unverified</span>Why the count rises after detailed routing (detours are likely, not proven); what the unfinished run would have ended at.</span>
+<span class="n"><span class="k">I thought / The log said</span><span class="guessbox"><b>Thought</b>the rerun would be shorter than the first.<b>Log said</b>no: it was cut off at 2 h.</span></span>
+</aside>
+</article>
+
 <div class="chap">THE SMALL CHIPS AND THE METHOD</div>
 
 <article class="post" id="p-small">
@@ -470,8 +533,8 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 <tr><td>accumulator8</td><td>4,045 um2</td><td>377</td></tr>
 <tr><td>alu8</td><td>10,115 um2</td><td>1,225</td></tr>
 <tr><td>RISC-V core, memories as flip-flops (stopped)</td><td>4.14 mm2 core</td><td>226,862</td></tr>
-<tr><td>RISC-V core with macros, placement only</td><td>1520 x 1020 um die</td><td>24,983</td></tr></table>
-<p class="small">The RISC-V rows are runs that did not reach the end of the flow. The rows are different measurements, so they are only roughly comparable.</p>
+<tr><td>RISC-V core with macros, routed, layout file written</td><td>1520 x 1020 um die</td><td>26,099</td></tr></table>
+<p class="small">The first RISC-V row is a run that stopped at routing; the second reached a layout file, with checks run at the typical corner only. The rows are different measurements, so they are only roughly comparable.</p>
 <aside>
 <span class="n v"><span class="k">Verified</span>Run results and areas from each design's reports.</span>
 <span class="n"><span class="k">Evidence</span>Design documents for the three designs; S10, S22.</span>
@@ -486,7 +549,7 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 <p>That is why this one is built the other way. The original is never touched; the work happens on a copy. One change at a time. Every working state is saved with a tag and a folder of notes. Known-wrong files are kept as evidence, not deleted. Every edit to the design is followed by the same 29 tests.</p>
 <p>The state list has grown to nearly thirty. The same method let one wrong reading of a timing number be found and corrected without losing anything.</p>
 <aside>
-<span class="n v"><span class="k">Verified</span>Tags S00 to S27 exist; two design-source edits so far to the original design (S04, S08); later memory work is on copies.</span>
+<span class="n v"><span class="k">Verified</span>Tags S00 to S30 exist; two design-source edits so far to the original design (S04, S08); later memory work is on copies.</span>
 <span class="n"><span class="k">Evidence</span>S00 notes, S04, S08, S09, repo check E146</span>
 <span class="n u"><span class="k">Small caveat</span>Early tags are annotated; later ones are lightweight, and S19 to S21 have no tags of their own.</span>
 </aside>
@@ -494,7 +557,7 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 
 <section id="pace" style="border-top:1px solid var(--rule);padding:44px 0">
 <h2>Back in pace</h2>
-<p style="max-width:36em">Two minutes to get the whole run back in your head: the design is written and simulated in a test bench; synthesis turns it into gates (steps around 05 to 10); then floorplanning and placement, the clock tree and repair (stages 36 to 38), and routing (stage 39), before the checks and the layout file at step 80. The memory is the biggest part of this design, so the current question is how to place it as macros. Then try these. Tap to see the answer.</p>
+<p style="max-width:36em">Two minutes to get the whole run back in your head: the design is written and simulated in a test bench; synthesis turns it into gates (steps around 05 to 10); then floorplanning and placement, the clock tree and repair (stages 36 to 38), and routing (stage 39), before the checks and the layout file at step 80. The memory is the biggest part of this design, so the current question is what the macro version still gets wrong: some electrical limits are violated after routing. Then try these. Tap to see the answer.</p>
 <div class="row"><button id="rnd">Take me to a random lesson</button></div>
 <div id="qs"></div>
 </section>
@@ -565,6 +628,11 @@ document.querySelectorAll('.ans').forEach(function(b){b.onclick=function(){b.par
 /* timelines */
 var T={stall:'<div><b>address</b>issued, then the pipeline waits one cycle</div><div><b>cost</b>every memory access takes an extra cycle: the core is slower</div><div><b>change to the core</b>small</div>',
  early:'<div><b>address</b>taken from the input side of the pipeline registers (next PC for instructions, the EX stage for data)</div><div><b>cost</b>no extra cycle: full speed</div><div><b>change to the core</b>new wires, and the address has to be ready earlier</div>'};
+var MT={full:'<div><b>logic</b>checked</div><div><b>macro insides</b>checked (as layout)</div><div><b>Magic errors</b>13,628,038, all inside the macro areas</div>',bb:'<div><b>logic</b>checked</div><div><b>macro insides</b>NOT checked (assumed done by their maker)</div><div><b>Magic errors</b>0</div>'};
+function mset(k){document.getElementById('mout').innerHTML=MT[k];document.querySelectorAll('[data-m]').forEach(function(b){b.className=b.dataset.m===k?'sel':''})}
+document.querySelectorAll('[data-m]').forEach(function(b){b.onclick=function(){mset(b.dataset.m)}});mset('full');
+var SB=[['S24 est. 1',7159],['S24 est. 2',34],['S24 est. 3',192],['S30 repaired',183],['final (S26)',3209]],sbh=document.getElementById('slewbars');
+SB.forEach(function(r){var d=document.createElement('div');d.className='bar';d.innerHTML='<span class="l" style="width:7em">'+r[0]+'</span><span class="t"><span class="f'+(r[1]>1000?' hot':'')+'" style="display:block;width:'+(Math.log10(r[1]+1)/Math.log10(7160)*100)+'%"></span></span><span class="x">'+r[1].toLocaleString('en-US')+'</span>';sbh.appendChild(d)});
 var tl=document.getElementById('tl');function tset(k){tl.innerHTML=T[k];document.querySelectorAll('[data-t]').forEach(function(b){b.className=b.dataset.t===k?'sel':''})}
 document.querySelectorAll('[data-t]').forEach(function(b){b.onclick=function(){tset(b.dataset.t)}});tset('stall');
 var R=[['run 1','defaults','97 max-slew violations'],['run 2','slew repair margin raised to 40 (two settings)','4 violations'],['run 3','excluded one weak cell (a2111oi_0)','2 violations'],['run 4','excluded a second weak cell (o311ai_0)','0 slew, 1 fanout violation (reset buffer, 11 loads, limit 10)'],['run 5','max fanout set to 8','0 slew, 0 fanout, 0 other. Final: 80/80 in 4:02, setup slack 8.147 ns, hold 0.119 ns']];
@@ -581,10 +649,13 @@ var Q=[['Which step stopped the flow when a register tested two reasons in its a
 ['How much of the flip-flops were memory, and where was that number from?','40,960 of 42,281, by arithmetic on 8,192 + 32,768 bits. The report says 40,970 enable flip-flops.','p-flops'],
 ['A routing step takes 1.5 hours. How was timing re-measured in 31 seconds?','The saved state of the routing run was loaded and only the 12 later steps ran: --from and --with-initial-state.','p-est'],
 ['Three checkers ran on the same layout. How did they answer?','LVS matched and KLayout found nothing. Magic reported 13.6 million errors, all inside the macro areas; the cause is unproven.','p-gds'],
+['Magic DRC went from 13.6 million errors to 0 with the macros as blackboxes. What may you not conclude?','That the chip is DRC clean. The macro insides were not checked at all, and whether the 13.6 million were real is unproven.','p-blackbox'],
+['A net with two cells 229 um apart was routed 1,116 um long. What did that do?','More wire means more capacitance, so the signal got slow (4.38 ns against 0.75). It is the pattern behind the worst slew violations.','p-slew'],
+['The post-routing repair switch was turned on. What happened?','Almost nothing: slew estimates 192 to 183. The big rise only appears after final routing, and the run was cut off by its timeout.','p-repair'],
 ['After moving memory into macros, what had shrunk and what had not?','Logic fell from 2.08 mm2 to 0.097 mm2. The three macros still take 759,790 um2, more than all the logic.','p-payoff']];
 var qs=document.getElementById('qs');
 Q.forEach(function(q){var d=document.createElement('div');d.className='q';d.innerHTML='<div>'+q[0]+'</div><button style="margin-top:6px">Show answer</button><div class="a">'+q[1]+' <a href="#'+q[2]+'">Read the lesson</a></div>';d.querySelector('button').onclick=function(){d.classList.toggle('open')};qs.appendChild(d)});
-document.getElementById('rnd').onclick=function(){var ids=['p-bit','p-verdict','p-yosys','p-pdk','p-wires','p-flops','p-fsm','p-timing','p-grt','p-hours','p-guess','p-read','p-nocomp','p-swap','p-payoff','p-route','p-est','p-gds','p-small','p-method'];document.getElementById(ids[Math.floor(Math.random()*ids.length)]).scrollIntoView({behavior:'smooth'})};
+document.getElementById('rnd').onclick=function(){var ids=['p-bit','p-verdict','p-yosys','p-pdk','p-wires','p-flops','p-fsm','p-timing','p-grt','p-hours','p-guess','p-read','p-nocomp','p-swap','p-payoff','p-route','p-est','p-gds','p-blackbox','p-slew','p-repair','p-small','p-method'];document.getElementById(ids[Math.floor(Math.random()*ids.length)]).scrollIntoView({behavior:'smooth'})};
 })();
 </script>
 </body>

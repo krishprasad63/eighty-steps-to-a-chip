@@ -462,7 +462,7 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 <span class="dim">3 min 3 s, with the memory macros loaded as blackboxes</span></div>
 <h2>Thirteen million became none</h2>
 <p>Only the Magic design-rule step was run again, from the saved state of the previous run, and in three minutes. This time Magic was told to load the macros' simplified views first, so it did not read their insides from the layout file. The count dropped from 13,628,038 to 0.</p>
-<p>That zero is easy to misread. The macros are now <em>not checked</em> at all; they are assumed to have been checked by whoever made them. So the honest sentence is "the logic around the macros has no Magic errors", never "the chip is DRC clean". Whether the 13.6 million were real problems or a mismatch between Magic's rules and the memory's special cells is still open. The log also holds many "Error while reading cell" lines that were not read in full.</p>
+<p>That zero is easy to misread. The macros are now <em>not checked</em> at all; they are assumed to have been checked by whoever made them. So the honest sentence is "the logic around the macros has no Magic errors", never "the chip is DRC clean". Whether the 13.6 million were real problems or a mismatch between Magic's rules and the memory's special cells is the next lesson: it probably is a mismatch, but that is not proven. The log also holds many "Error while reading cell" lines that were not read in full.</p>
 <div class="lab"><h3>WHAT WAS CHECKED · pick a run</h3>
 <div class="row"><button class="sel" data-m="full">Full layout (S27)</button><button data-m="bb">Macros as blackboxes (S28)</button></div>
 <div class="readout" id="mout"></div></div>
@@ -471,6 +471,26 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 <span class="n"><span class="k">Evidence</span>S28 notes and logs (state S28)</span>
 <span class="n u"><span class="k">Unverified</span>That the macros are clean inside (assumed, not checked); whether the 13.6 million were real.</span>
 <span class="n"><span class="k">I thought / The log said</span><span class="guessbox"><b>Thought</b>"some or many" errors.<b>Log said</b>zero.</span></span>
+</aside>
+</article>
+
+
+<article class="post" id="p-mismatch">
+<p class="where">Reading, no run · state S31 · <b>an error count that may not be a defect</b></p>
+<div class="tool">Magic DRC: 13,628,038 errors, all inside the three SRAM macros
+<span class="dim">KLayout DRC: 0 on the same layout</span></div>
+<h2>Probably a rule mismatch. Not proven.</h2>
+<p>The 13.6 million errors were put under the microscope without running anything. Twelve rules account for 72 percent of them, and all twelve describe the geometry of the memory's special bit cells, not the routing metals. The error log says Magic does not know five of the layers those cells use. KLayout, whose rule set has handling for these memories, reports zero. The documentation of the flow also says that many Magic errors on this kind of memory are expected.</p>
+<p>Together that points to a mismatch between Magic's rules and the memory cells, not a broken layout. The working belief is about nine in ten. Only the foundry's own check, or a shuttle's, can settle it, so the safe sentence stays the same: Magic reports 13.6 million errors inside the macros and none elsewhere; KLayout reports none; "DRC clean" is never written.</p>
+<div class="lab"><h3>WHAT EACH CHECKER SAYS</h3>
+<table><tr><th>checker</th><th>logic</th><th>macro insides</th></tr>
+<tr><td>Magic (full layout)</td><td>0</td><td>13,628,038</td></tr>
+<tr><td>Magic (macros as blackboxes)</td><td>0</td><td>not checked</td></tr>
+<tr><td>KLayout</td><td>0</td><td>0</td></tr></table></div>
+<aside>
+<span class="n v"><span class="k">Verified</span>Top 12 rules are 72 percent of the errors, none on routing metals; Magic does not know layers 22/21, 22/22, 33/43, 33/42 and 235/0; KLayout reports 0 (state S31, notes only).</span>
+<span class="n e"><span class="k">Belief</span>About 90 percent that this is a rule mismatch.</span>
+<span class="n u"><span class="k">Unverified</span>That the macros are clean: only a foundry or shuttle check settles it. Typical corner only for timing; LVS without macro netlists.</span>
 </aside>
 </article>
 
@@ -549,7 +569,7 @@ report_checks   worst slack +22.12   <span class="dim">(typical corner only)</sp
 <p>That is why this one is built the other way. The original is never touched; the work happens on a copy. One change at a time. Every working state is saved with a tag and a folder of notes. Known-wrong files are kept as evidence, not deleted. Every edit to the design is followed by the same 29 tests.</p>
 <p>The state list has grown to nearly thirty. The same method let one wrong reading of a timing number be found and corrected without losing anything.</p>
 <aside>
-<span class="n v"><span class="k">Verified</span>Tags S00 to S30 exist; two design-source edits so far to the original design (S04, S08); later memory work is on copies.</span>
+<span class="n v"><span class="k">Verified</span>Tags S00 to S31 exist; two design-source edits so far to the original design (S04, S08); later memory work is on copies.</span>
 <span class="n"><span class="k">Evidence</span>S00 notes, S04, S08, S09, repo check E146</span>
 <span class="n u"><span class="k">Small caveat</span>Early tags are annotated; later ones are lightweight, and S19 to S21 have no tags of their own.</span>
 </aside>
@@ -650,12 +670,13 @@ var Q=[['Which step stopped the flow when a register tested two reasons in its a
 ['A routing step takes 1.5 hours. How was timing re-measured in 31 seconds?','The saved state of the routing run was loaded and only the 12 later steps ran: --from and --with-initial-state.','p-est'],
 ['Three checkers ran on the same layout. How did they answer?','LVS matched and KLayout found nothing. Magic reported 13.6 million errors, all inside the macro areas; the cause is unproven.','p-gds'],
 ['Magic DRC went from 13.6 million errors to 0 with the macros as blackboxes. What may you not conclude?','That the chip is DRC clean. The macro insides were not checked at all, and whether the 13.6 million were real is unproven.','p-blackbox'],
+['Why is the Magic DRC count on the SRAM macros probably not a defect?','Twelve rules make up 72 percent of it, all on the memory bit cells, none on routing metals; Magic does not know five of their layers; KLayout reports 0. Not proven: a foundry or shuttle check settles it.','p-mismatch'],
 ['A net with two cells 229 um apart was routed 1,116 um long. What did that do?','More wire means more capacitance, so the signal got slow (4.38 ns against 0.75). It is the pattern behind the worst slew violations.','p-slew'],
 ['The post-routing repair switch was turned on. What happened?','Almost nothing: slew estimates 192 to 183. The big rise only appears after final routing, and the run was cut off by its timeout.','p-repair'],
 ['After moving memory into macros, what had shrunk and what had not?','Logic fell from 2.08 mm2 to 0.097 mm2. The three macros still take 759,790 um2, more than all the logic.','p-payoff']];
 var qs=document.getElementById('qs');
 Q.forEach(function(q){var d=document.createElement('div');d.className='q';d.innerHTML='<div>'+q[0]+'</div><button style="margin-top:6px">Show answer</button><div class="a">'+q[1]+' <a href="#'+q[2]+'">Read the lesson</a></div>';d.querySelector('button').onclick=function(){d.classList.toggle('open')};qs.appendChild(d)});
-document.getElementById('rnd').onclick=function(){var ids=['p-bit','p-verdict','p-yosys','p-pdk','p-wires','p-flops','p-fsm','p-timing','p-grt','p-hours','p-guess','p-read','p-nocomp','p-swap','p-payoff','p-route','p-est','p-gds','p-blackbox','p-slew','p-repair','p-small','p-method'];document.getElementById(ids[Math.floor(Math.random()*ids.length)]).scrollIntoView({behavior:'smooth'})};
+document.getElementById('rnd').onclick=function(){var ids=['p-bit','p-verdict','p-yosys','p-pdk','p-wires','p-flops','p-fsm','p-timing','p-grt','p-hours','p-guess','p-read','p-nocomp','p-swap','p-payoff','p-route','p-est','p-gds','p-blackbox','p-mismatch','p-slew','p-repair','p-small','p-method'];document.getElementById(ids[Math.floor(Math.random()*ids.length)]).scrollIntoView({behavior:'smooth'})};
 })();
 </script>
 </body>
